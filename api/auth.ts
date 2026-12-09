@@ -5,9 +5,9 @@ interface StoredUser {
   id: string;
   username: string;
   displayName: string;
-  salt: string;
-  passwordHash: string;
-  createdAt: string;
+  password?: string;
+  salt?: string;
+  passwordHash?: string;
 }
 
 const USERS_KEY = 'perftrack:users';
@@ -57,91 +57,53 @@ async function loadUsers(): Promise<StoredUser[]> {
   }
 }
 
-async function saveUsers(users: StoredUser[]): Promise<void> {
-  await redisCommand(['SET', USERS_KEY, JSON.stringify(users)]);
-}
-
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
   try {
-    const { action, username, password, displayName } = req.body as {
-      action?: 'login' | 'register';
+    const { username, password } = req.body as {
       username?: string;
       password?: string;
-      displayName?: string;
     };
 
     const cleanUsername = String(username || '').trim().toLowerCase();
     const cleanPassword = String(password || '');
 
-    if (!cleanUsername || !/^[a-z0-9._-]{3,30}$/.test(cleanUsername)) {
-      return res.status(400).json({
-        error: 'Usuário deve ter entre 3 e 30 caracteres (letras, números, ponto, _ ou -).'
-      });
-    }
-
-    if (cleanPassword.length < 4) {
-      return res.status(400).json({ error: 'A senha deve ter pelo menos 4 caracteres.' });
+    if (!cleanUsername || !cleanPassword) {
+      return res.status(400).json({ error: 'Informe usuário e senha.' });
     }
 
     const users = await loadUsers();
+    const found = users.find((u) => String(u.username || '').trim().toLowerCase() === cleanUsername);
 
-    if (action === 'register') {
-      if (users.some((u) => u.username === cleanUsername)) {
-        return res.status(409).json({ error: 'Este usuário já existe. Tente fazer login.' });
-      }
-
-      const salt = crypto.randomBytes(16).toString('hex');
-      const newUser: StoredUser = {
-        id: `usr_${crypto.randomBytes(8).toString('hex')}`,
-        username: cleanUsername,
-        displayName: String(displayName || cleanUsername).trim(),
-        salt,
-        passwordHash: hashPassword(cleanPassword, salt),
-        createdAt: new Date().toISOString()
-      };
-
-      users.push(newUser);
-      await saveUsers(users);
-
-      return res.status(201).json({
-        user: {
-          id: newUser.id,
-          username: newUser.username,
-          displayName: newUser.displayName
-        }
-      });
+    if (!found) {
+      return res.status(401).json({ error: 'Usuário ou senha inválidos.' });
     }
 
-    if (action === 'login') {
-      const found = users.find((u) => u.username === cleanUsername);
-      if (!found) {
-        return res.status(401).json({ error: 'Usuário ou senha inválidos.' });
-      }
-
+    let valid = false;
+    if (found.salt && found.passwordHash) {
       const attemptHash = hashPassword(cleanPassword, found.salt);
-      const valid = crypto.timingSafeEqual(
+      valid = crypto.timingSafeEqual(
         Buffer.from(attemptHash, 'hex'),
         Buffer.from(found.passwordHash, 'hex')
       );
-
-      if (!valid) {
-        return res.status(401).json({ error: 'Usuário ou senha inválidos.' });
-      }
-
-      return res.status(200).json({
-        user: {
-          id: found.id,
-          username: found.username,
-          displayName: found.displayName
-        }
-      });
+    } else if (typeof found.password === 'string') {
+      valid = found.password === cleanPassword;
     }
 
-    return res.status(400).json({ error: 'Ação inválida. Use "login" ou "register".' });
+    if (!valid) {
+      return res.status(401).json({ error: 'Usuário ou senha inválidos.' });
+    }
+
+    return res.status(200).json({
+      user: {
+        id: found.id || `usr_${cleanUsername}`,
+        username: cleanUsername,
+        displayName: found.displayName || cleanUsername
+      }
+    });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Erro interno de autenticação.';
     return res.status(500).json({ error: message });

@@ -30,29 +30,11 @@ export async function loginRequest(username: string, password: string): Promise<
   const res = await fetch('/api/auth', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action: 'login', username, password })
+    body: JSON.stringify({ username, password })
   });
   const data = await res.json();
   if (!res.ok) {
     throw new Error(data.error || 'Erro ao fazer login.');
-  }
-  saveLoggedUser(data.user);
-  return data.user as AuthUser;
-}
-
-export async function registerRequest(
-  username: string,
-  password: string,
-  displayName: string
-): Promise<AuthUser> {
-  const res = await fetch('/api/auth', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action: 'register', username, password, displayName })
-  });
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(data.error || 'Erro ao criar conta.');
   }
   saveLoggedUser(data.user);
   return data.user as AuthUser;
