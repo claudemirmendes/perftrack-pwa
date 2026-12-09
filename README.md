@@ -16,3 +16,4 @@ PWA dark mode otimizado para iPhone (iOS) para acompanhar histórico de performa
    - `VITE_GOOGLE_CLIENT_ID` *(opcional)* — Client ID OAuth 2.0 do Google Cloud (com Google Docs API e Google Drive API ativadas e a URL do Vercel adicionada em *Authorized JavaScript origins*).
 4. Clique em **Deploy**.
 5. No iPhone, abra a URL no **Safari → Compartilhar → Adicionar à Tela de Início**.
+# perftrack-pwa
