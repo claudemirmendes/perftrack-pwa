@@ -1,0 +1,123 @@
+import { useEffect, useState } from 'react';
+import { BarChart3, Upload, History, Settings, Activity } from 'lucide-react';
+import { AppSettings, Workout } from './types/workout';
+import {
+  deleteWorkout,
+  getAllWorkouts,
+  loadSettings,
+  replaceAllWorkouts,
+  resetToSamples,
+  saveSettings,
+  saveWorkout
+} from './lib/db';
+import { DashboardTab } from './components/DashboardTab';
+import { ImportTab } from './components/ImportTab';
+import { HistoryTab } from './components/HistoryTab';
+import { SettingsTab } from './components/SettingsTab';
+
+type TabKey = 'dashboard' | 'import' | 'history' | 'settings';
+
+export default function App() {
+  const [tab, setTab] = useState<TabKey>('dashboard');
+  const [workouts, setWorkouts] = useState<Workout[]>([]);
+  const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
+
+  useEffect(() => {
+    getAllWorkouts().then(setWorkouts);
+  }, []);
+
+  async function handleSaveWorkout(w: Workout) {
+    await saveWorkout(w);
+    const updated = await getAllWorkouts();
+    setWorkouts(updated);
+  }
+
+  async function handleDeleteWorkout(id: string) {
+    await deleteWorkout(id);
+    const updated = await getAllWorkouts();
+    setWorkouts(updated);
+  }
+
+  async function handleReplaceWorkouts(list: Workout[]) {
+    await replaceAllWorkouts(list);
+    const updated = await getAllWorkouts();
+    setWorkouts(updated);
+  }
+
+  async function handleResetSamples() {
+    const updated = await resetToSamples();
+    setWorkouts(updated);
+  }
+
+  function handleSaveSettings(next: AppSettings) {
+    saveSettings(next);
+    setSettings(next);
+  }
+
+  return (
+    <div className="min-h-screen bg-[#09090b] text-zinc-100 flex flex-col max-w-md mx-auto">
+      {/* Header */}
+      <header className="safe-top sticky top-0 z-20 bg-[#09090b]/85 backdrop-blur-lg border-b border-surface-800 px-4 pb-3 flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center">
+            <Activity className="w-4 h-4 text-emerald-400" />
+          </div>
+          <div>
+            <h1 className="text-base font-bold leading-tight text-white">PerfTrack</h1>
+            <p className="text-[10px] text-zinc-400">Evolução & Insights de Treino</p>
+          </div>
+        </div>
+        <span className="text-[11px] text-zinc-500 font-medium">{workouts.length} treinos</span>
+      </header>
+
+      {/* Main Content */}
+      <main className="flex-1 px-4 pt-4 pb-24">
+        {tab === 'dashboard' && (
+          <DashboardTab workouts={workouts} openaiApiKey={settings.openaiApiKey} />
+        )}
+        {tab === 'import' && (
+          <ImportTab openaiApiKey={settings.openaiApiKey} onSaveWorkout={handleSaveWorkout} />
+        )}
+        {tab === 'history' && (
+          <HistoryTab workouts={workouts} onDelete={handleDeleteWorkout} />
+        )}
+        {tab === 'settings' && (
+          <SettingsTab
+            settings={settings}
+            workouts={workouts}
+            onSaveSettings={handleSaveSettings}
+            onReplaceWorkouts={handleReplaceWorkouts}
+            onResetSamples={handleResetSamples}
+          />
+        )}
+      </main>
+
+      {/* iOS Bottom Tab Bar */}
+      <nav className="safe-bottom fixed bottom-0 left-0 right-0 z-30 bg-[#121216]/95 backdrop-blur-xl border-t border-surface-800">
+        <div className="max-w-md mx-auto grid grid-cols-4 pt-2 pb-1">
+          {[
+            { key: 'dashboard' as TabKey, label: 'Evolução', icon: BarChart3 },
+            { key: 'import' as TabKey, label: 'Importar', icon: Upload },
+            { key: 'history' as TabKey, label: 'Histórico', icon: History },
+            { key: 'settings' as TabKey, label: 'Ajustes', icon: Settings }
+          ].map((item) => {
+            const Icon = item.icon;
+            const active = tab === item.key;
+            return (
+              <button
+                key={item.key}
+                onClick={() => setTab(item.key)}
+                className={`flex flex-col items-center gap-1 py-1 transition ${
+                  active ? 'text-emerald-400' : 'text-zinc-500'
+                }`}
+              >
+                <Icon className="w-5 h-5" />
+                <span className="text-[10px] font-medium">{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+    </div>
+  );
+}
