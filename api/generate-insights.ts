@@ -1,16 +1,15 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 
-const INSIGHT_SCHEMA = {
-  type: 'object',
-  additionalProperties: false,
-  required: ['headline', 'evolutionAssessment', 'strengths', 'improvements', 'nextWorkoutPlan'],
+const GEMINI_INSIGHT_SCHEMA = {
+  type: 'OBJECT',
   properties: {
-    headline: { type: 'string' },
-    evolutionAssessment: { type: 'string' },
-    strengths: { type: 'array', items: { type: 'string' } },
-    improvements: { type: 'array', items: { type: 'string' } },
-    nextWorkoutPlan: { type: 'string' }
-  }
+    headline: { type: 'STRING' },
+    evolutionAssessment: { type: 'STRING' },
+    strengths: { type: 'ARRAY', items: { type: 'STRING' } },
+    improvements: { type: 'ARRAY', items: { type: 'STRING' } },
+    nextWorkoutPlan: { type: 'STRING' }
+  },
+  required: ['headline', 'evolutionAssessment', 'strengths', 'improvements', 'nextWorkoutPlan']
 };
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -25,10 +24,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       apiKeyOverride?: string;
     };
 
-    const apiKey = apiKeyOverride || process.env.OPENAI_API_KEY;
+    const apiKey = apiKeyOverride || process.env.GEMINI_API_KEY;
     if (!apiKey) {
       return res.status(400).json({
-        error: 'OPENAI_API_KEY não configurada. Adicione nas variáveis de ambiente do Vercel ou nas Configurações do app.'
+        error:
+          'GEMINI_API_KEY não configurada. Adicione nas variáveis de ambiente do Vercel ou nas Configurações do app.'
       });
     }
 
@@ -36,47 +36,52 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(400).json({ error: 'Envie ao menos um treino para gerar insights.' });
     }
 
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
+      apiKey
+    )}`;
+
+    const response = await fetch(url, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`
-      },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model: 'gpt-4o-mini',
-        messages: [
-          {
-            role: 'system',
-            content:
-              'Você é um treinador esportivo e fisiologista do exercício. ' +
-              'Analise o histórico de treinos do usuário em português (PT-BR), avalie taxa de evolução, eficiência cardíaca, zonas de FC, cadência/passada (esteira), velocidade (ciclismo) ou volume/descanso (força). ' +
-              'Seja direto, prático e motivador.'
-          },
+        system_instruction: {
+          parts: [
+            {
+              text:
+                'Você é um treinador esportivo e fisiologista do exercício. ' +
+                'Analise o histórico de treinos do usuário em português (PT-BR), avalie taxa de evolução, eficiência cardíaca, zonas de FC, cadência/passada (esteira), velocidade (ciclismo) ou volume/descanso (força). ' +
+                'Seja direto, prático e motivador.'
+            }
+          ]
+        },
+        contents: [
           {
             role: 'user',
-            content: `Modalidade selecionada: ${modality || 'all'}\n\nHistórico de treinos (JSON):\n${JSON.stringify(workouts.slice(0, 20))}`
+            parts: [
+              {
+                text: `Modalidade selecionada: ${modality || 'all'}\n\nHistórico de treinos (JSON):\n${JSON.stringify(
+                  workouts.slice(0, 20)
+                )}`
+              }
+            ]
           }
         ],
-        response_format: {
-          type: 'json_schema',
-          json_schema: {
-            name: 'workout_insights',
-            strict: true,
-            schema: INSIGHT_SCHEMA
-          }
+        generationConfig: {
+          responseMimeType: 'application/json',
+          responseSchema: GEMINI_INSIGHT_SCHEMA
         }
       })
     });
 
     if (!response.ok) {
       const errText = await response.text();
-      return res.status(response.status).json({ error: `OpenAI API error: ${errText}` });
+      return res.status(response.status).json({ error: `Gemini API error: ${errText}` });
     }
 
     const data = await response.json();
-    const content = data?.choices?.[0]?.message?.content;
+    const content = data?.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!content) {
-      return res.status(500).json({ error: 'Resposta vazia da OpenAI.' });
+      return res.status(500).json({ error: 'Resposta vazia da Gemini API.' });
     }
 
     const report = JSON.parse(content);

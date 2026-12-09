@@ -129,7 +129,7 @@ export function ImportTab({ openaiApiKey, onSaveWorkout }: ImportTabProps) {
           disabled={loading}
           className="w-full py-3 rounded-xl bg-emerald-500 text-zinc-950 font-semibold text-sm active:scale-[0.99] transition disabled:opacity-50"
         >
-          {loading ? 'Lendo arquivo com OpenAI...' : 'Selecionar JPG ou PDF'}
+          {loading ? 'Lendo arquivo com Gemini IA...' : 'Selecionar JPG ou PDF'}
         </button>
 
         <div className="flex items-center justify-center gap-4 text-[11px] text-zinc-500 pt-1">

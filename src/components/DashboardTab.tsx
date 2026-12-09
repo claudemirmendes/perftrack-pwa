@@ -341,7 +341,7 @@ export function DashboardTab({ workouts, openaiApiKey }: DashboardTabProps) {
           </div>
         ) : (
           <p className="text-xs text-zinc-400">
-            Toque em <strong>Gerar Insight</strong> para a OpenAI analisar seu histórico desta
+            Toque em <strong>Gerar Insight</strong> para a IA (Gemini) analisar seu histórico desta
             modalidade e recomendar ajustes práticos de evolução.
           </p>
         )}

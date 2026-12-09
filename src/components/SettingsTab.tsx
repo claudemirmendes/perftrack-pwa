@@ -133,11 +133,11 @@ export function SettingsTab({
 
         <label className="block">
           <span className="text-[11px] text-zinc-400">
-            OpenAI API Key (opcional se já configurada no Vercel)
+            OpenAI / Gemini API Key (opcional se GEMINI_API_KEY já estiver no Vercel)
           </span>
           <input
             type="password"
-            placeholder="sk-proj-..."
+            placeholder="AIza..."
             value={form.openaiApiKey}
             onChange={(e) => setForm({ ...form, openaiApiKey: e.target.value })}
             className="mt-1 w-full bg-surface-800 border border-surface-700 rounded-xl px-3 py-2 text-xs text-white"

@@ -1,76 +1,52 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 
-const EXTRACTION_SCHEMA = {
-  type: 'object',
-  additionalProperties: false,
-  required: [
-    'type',
-    'title',
-    'date',
-    'durationSeconds',
-    'distanceKm',
-    'activeKcal',
-    'totalKcal',
-    'avgHr',
-    'maxHr',
-    'avgSpeedKmh',
-    'maxSpeedKmh',
-    'avgPaceSecondsPerKm',
-    'maxPaceSecondsPerKm',
-    'steps',
-    'avgCadence',
-    'maxCadence',
-    'avgStrideCm',
-    'maxStrideCm',
-    'vitalityScore',
-    'sourceDevice',
-    'hrZones',
-    'aiSummary'
-  ],
+const GEMINI_EXTRACTION_SCHEMA = {
+  type: 'OBJECT',
   properties: {
     type: {
-      type: 'string',
+      type: 'STRING',
       enum: ['cycling', 'strength', 'treadmill', 'running', 'other']
     },
-    title: { type: 'string' },
-    date: { type: 'string', description: 'ISO 8601 date string' },
-    durationSeconds: { type: 'number' },
-    distanceKm: { type: ['number', 'null'] },
-    activeKcal: { type: ['number', 'null'] },
-    totalKcal: { type: ['number', 'null'] },
-    avgHr: { type: ['number', 'null'] },
-    maxHr: { type: ['number', 'null'] },
-    avgSpeedKmh: { type: ['number', 'null'] },
-    maxSpeedKmh: { type: ['number', 'null'] },
-    avgPaceSecondsPerKm: { type: ['number', 'null'] },
-    maxPaceSecondsPerKm: { type: ['number', 'null'] },
-    steps: { type: ['number', 'null'] },
-    avgCadence: { type: ['number', 'null'] },
-    maxCadence: { type: ['number', 'null'] },
-    avgStrideCm: { type: ['number', 'null'] },
-    maxStrideCm: { type: ['number', 'null'] },
-    vitalityScore: { type: ['number', 'null'] },
-    sourceDevice: { type: ['string', 'null'] },
+    title: { type: 'STRING' },
+    date: { type: 'STRING', description: 'ISO 8601 date string' },
+    durationSeconds: { type: 'NUMBER' },
+    distanceKm: { type: 'NUMBER', nullable: true },
+    activeKcal: { type: 'NUMBER', nullable: true },
+    totalKcal: { type: 'NUMBER', nullable: true },
+    avgHr: { type: 'NUMBER', nullable: true },
+    maxHr: { type: 'NUMBER', nullable: true },
+    avgSpeedKmh: { type: 'NUMBER', nullable: true },
+    maxSpeedKmh: { type: 'NUMBER', nullable: true },
+    avgPaceSecondsPerKm: { type: 'NUMBER', nullable: true },
+    maxPaceSecondsPerKm: { type: 'NUMBER', nullable: true },
+    steps: { type: 'NUMBER', nullable: true },
+    avgCadence: { type: 'NUMBER', nullable: true },
+    maxCadence: { type: 'NUMBER', nullable: true },
+    avgStrideCm: { type: 'NUMBER', nullable: true },
+    maxStrideCm: { type: 'NUMBER', nullable: true },
+    vitalityScore: { type: 'NUMBER', nullable: true },
+    sourceDevice: { type: 'STRING', nullable: true },
     hrZones: {
-      type: ['object', 'null'],
-      additionalProperties: false,
+      type: 'OBJECT',
+      nullable: true,
+      properties: {
+        lightSeconds: { type: 'NUMBER' },
+        intensiveSeconds: { type: 'NUMBER' },
+        aerobicSeconds: { type: 'NUMBER' },
+        anaerobicSeconds: { type: 'NUMBER' },
+        vo2MaxSeconds: { type: 'NUMBER' }
+      },
       required: [
         'lightSeconds',
         'intensiveSeconds',
         'aerobicSeconds',
         'anaerobicSeconds',
         'vo2MaxSeconds'
-      ],
-      properties: {
-        lightSeconds: { type: 'number' },
-        intensiveSeconds: { type: 'number' },
-        aerobicSeconds: { type: 'number' },
-        anaerobicSeconds: { type: 'number' },
-        vo2MaxSeconds: { type: 'number' }
-      }
+      ]
     },
-    aiSummary: { type: 'string' }
-  }
+    aiSummary: { type: 'STRING' }
+  },
+  required: ['type', 'title', 'date', 'durationSeconds', 'aiSummary']
 };
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -79,17 +55,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   try {
-    const { fileBase64, mimeType, fileName, apiKeyOverride } = req.body as {
+    const { fileBase64, mimeType, apiKeyOverride } = req.body as {
       fileBase64?: string;
       mimeType?: string;
-      fileName?: string;
       apiKeyOverride?: string;
     };
 
-    const apiKey = apiKeyOverride || process.env.OPENAI_API_KEY;
+    const apiKey = apiKeyOverride || process.env.GEMINI_API_KEY;
     if (!apiKey) {
       return res.status(400).json({
-        error: 'OPENAI_API_KEY não configurada. Adicione nas variáveis de ambiente do Vercel ou nas Configurações do app.'
+        error:
+          'GEMINI_API_KEY não configurada. Adicione nas variáveis de ambiente do Vercel ou nas Configurações do app.'
       });
     }
 
@@ -97,74 +73,61 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(400).json({ error: 'Arquivo ausente (fileBase64 e mimeType são obrigatórios).' });
     }
 
-    const isPdf = mimeType === 'application/pdf';
-    const dataUrl = fileBase64.startsWith('data:') ? fileBase64 : `data:${mimeType};base64,${fileBase64}`;
+    // Strip data URL prefix if present
+    const rawBase64 = fileBase64.includes(',') ? fileBase64.split(',')[1] : fileBase64;
 
-    const filePart = isPdf
-      ? {
-          type: 'file',
-          file: {
-            filename: fileName || 'treino.pdf',
-            file_data: dataUrl
-          }
-        }
-      : {
-          type: 'image_url',
-          image_url: {
-            url: dataUrl,
-            detail: 'high'
-          }
-        };
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
+      apiKey
+    )}`;
 
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
+    const response = await fetch(url, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`
-      },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model: 'gpt-4o-mini',
-        messages: [
-          {
-            role: 'system',
-            content:
-              'Você é um especialista em extração de dados de treinos (Mi Fitness, Strava, Apple Fitness, Garmin). ' +
-              'Analise a imagem ou PDF e extraia todas as métricas com precisão. ' +
-              'Identifique automaticamente o tipo de treino: cycling (ciclismo), strength (musculação/força), treadmill (esteira), running (corrida outdoor) ou other. ' +
-              'Converta tempos (HH:MM:SS) para segundos inteiros e paces (ex: 10\'48") para segundos por km (ex: 648). ' +
-              'Use null para campos não presentes. Escreva aiSummary em português (PT-BR) em 1 frase curta.'
-          },
+        system_instruction: {
+          parts: [
+            {
+              text:
+                'Você é um especialista em extração de dados de treinos (Mi Fitness, Strava, Apple Fitness, Garmin). ' +
+                'Analise a imagem ou PDF e extraia todas as métricas com precisão. ' +
+                'Identifique automaticamente o tipo de treino: cycling (ciclismo), strength (musculação/força), treadmill (esteira), running (corrida outdoor) ou other. ' +
+                'Converta tempos (HH:MM:SS) para segundos inteiros e paces (ex: 10\'48") para segundos por km (ex: 648). ' +
+                'Use null para campos não presentes. Escreva aiSummary em português (PT-BR) em 1 frase curta.'
+            }
+          ]
+        },
+        contents: [
           {
             role: 'user',
-            content: [
+            parts: [
               {
-                type: 'text',
                 text: 'Extraia os dados completos deste treino em JSON seguindo exatamente o schema.'
               },
-              filePart
+              {
+                inline_data: {
+                  mime_type: mimeType,
+                  data: rawBase64
+                }
+              }
             ]
           }
         ],
-        response_format: {
-          type: 'json_schema',
-          json_schema: {
-            name: 'workout_extraction',
-            strict: true,
-            schema: EXTRACTION_SCHEMA
-          }
+        generationConfig: {
+          responseMimeType: 'application/json',
+          responseSchema: GEMINI_EXTRACTION_SCHEMA
         }
       })
     });
 
     if (!response.ok) {
       const errText = await response.text();
-      return res.status(response.status).json({ error: `OpenAI API error: ${errText}` });
+      return res.status(response.status).json({ error: `Gemini API error: ${errText}` });
     }
 
     const data = await response.json();
-    const content = data?.choices?.[0]?.message?.content;
+    const content = data?.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!content) {
-      return res.status(500).json({ error: 'Resposta vazia da OpenAI.' });
+      return res.status(500).json({ error: 'Resposta vazia da Gemini API.' });
     }
 
     const extracted = JSON.parse(content);
