@@ -43,43 +43,22 @@ export default function App() {
   const reconcileWithCloud = useCallback(async (userId: string): Promise<string> => {
     setSyncing(true);
     try {
-      const localList = await getAllWorkouts(userId);
-      const localUpdated = getLocalUpdatedAt(userId);
       const cloud = await fetchCloudWorkouts(userId);
 
       if (!cloud.cloudEnabled) {
         setCloudStatus('local');
-        return 'Banco na nuvem ainda não configurado no Vercel (usando modo local).';
+        return 'Banco na nuvem não configurado no Vercel (usando modo local).';
       }
 
       setCloudStatus('synced');
-      const cloudTime = cloud.updatedAt ? new Date(cloud.updatedAt).getTime() : 0;
-      const localTime = localUpdated ? new Date(localUpdated).getTime() : 0;
-
-      // Cloud is newer (or local has no timestamp yet and cloud has data)
-      if (cloud.workouts && cloud.workouts.length > 0 && cloudTime > localTime) {
-        await replaceAllWorkouts(userId, cloud.workouts);
-        const ts = cloud.updatedAt || new Date().toISOString();
-        setLocalUpdatedAt(userId, ts);
-        setLastUpdatedAt(ts);
-        const refreshed = await getAllWorkouts(userId);
-        setWorkouts(refreshed);
-        return `Dados atualizados da nuvem (${refreshed.length} treinos mais recentes).`;
-      }
-
-      // Local is newer (or cloud is empty)
-      if (localTime > cloudTime || (!cloud.workouts?.length && localList.length > 0)) {
-        const ts = localUpdated || new Date().toISOString();
-        await saveCloudWorkouts(userId, localList, ts);
-        setLocalUpdatedAt(userId, ts);
-        setLastUpdatedAt(ts);
-        return `Dados locais mais recentes enviados para a nuvem (${localList.length} treinos).`;
-      }
-
-      if (cloud.updatedAt) {
-        setLastUpdatedAt(cloud.updatedAt);
-      }
-      return 'Tudo já está sincronizado com a versão mais recente!';
+      const cloudList = Array.isArray(cloud.workouts) ? cloud.workouts : [];
+      await replaceAllWorkouts(userId, cloudList);
+      const ts = cloud.updatedAt || new Date().toISOString();
+      setLocalUpdatedAt(userId, ts);
+      setLastUpdatedAt(ts);
+      const refreshed = await getAllWorkouts(userId);
+      setWorkouts(refreshed);
+      return `Sincronizado da nuvem (${refreshed.length} treinos).`;
     } catch {
       setCloudStatus('local');
       throw new Error('Sem conexão com a nuvem no momento (usando dados locais).');
