@@ -56,3 +56,24 @@ export async function fetchAiInsights(
 
   return data.report as AiInsightReport;
 }
+
+export async function fetchCloudWorkouts(
+  userId: string
+): Promise<{ cloudEnabled: boolean; workouts: Workout[] | null }> {
+  const res = await fetch(`/api/workouts?userId=${encodeURIComponent(userId)}`);
+  if (!res.ok) throw new Error('Falha ao buscar treinos na nuvem.');
+  return res.json();
+}
+
+export async function saveCloudWorkouts(
+  userId: string,
+  workouts: Workout[]
+): Promise<{ cloudEnabled: boolean }> {
+  const res = await fetch('/api/workouts', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userId, workouts })
+  });
+  if (!res.ok) throw new Error('Falha ao salvar treinos na nuvem.');
+  return res.json();
+}

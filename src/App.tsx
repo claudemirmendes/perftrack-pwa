@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BarChart3, Upload, History, Settings, Activity } from 'lucide-react';
+import { BarChart3, Upload, History, Settings, Activity, Cloud, CloudOff } from 'lucide-react';
 import { AppSettings, Workout } from './types/workout';
 import {
   deleteWorkout,
@@ -10,6 +10,7 @@ import {
   saveSettings,
   saveWorkout
 } from './lib/db';
+import { fetchCloudWorkouts, saveCloudWorkouts } from './lib/api';
 import { FixedUser, getLoggedUser, logoutUser } from './lib/auth';
 import { LoginScreen } from './components/LoginScreen';
 import { DashboardTab } from './components/DashboardTab';
@@ -24,11 +25,40 @@ export default function App() {
   const [tab, setTab] = useState<TabKey>('dashboard');
   const [workouts, setWorkouts] = useState<Workout[]>([]);
   const [settings, setSettings] = useState<AppSettings>({ openaiApiKey: '' });
+  const [cloudStatus, setCloudStatus] = useState<'synced' | 'local'>('local');
 
   useEffect(() => {
     if (!user) return;
+    let cancelled = false;
     setSettings(loadSettings(user.id));
-    getAllWorkouts(user.id).then(setWorkouts);
+
+    (async () => {
+      const localList = await getAllWorkouts(user.id);
+      if (!cancelled) setWorkouts(localList);
+
+      try {
+        const cloud = await fetchCloudWorkouts(user.id);
+        if (cancelled) return;
+        if (cloud.cloudEnabled) {
+          setCloudStatus('synced');
+          if (cloud.workouts && cloud.workouts.length > 0) {
+            await replaceAllWorkouts(user.id, cloud.workouts);
+            const merged = await getAllWorkouts(user.id);
+            if (!cancelled) setWorkouts(merged);
+          } else if (localList.length > 0) {
+            await saveCloudWorkouts(user.id, localList);
+          }
+        } else {
+          setCloudStatus('local');
+        }
+      } catch {
+        if (!cancelled) setCloudStatus('local');
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, [user]);
 
   if (!user) {
@@ -37,27 +67,40 @@ export default function App() {
 
   const activeUser = user;
 
+  async function syncToCloud(list: Workout[]) {
+    try {
+      const res = await saveCloudWorkouts(activeUser.id, list);
+      setCloudStatus(res.cloudEnabled ? 'synced' : 'local');
+    } catch {
+      setCloudStatus('local');
+    }
+  }
+
   async function handleSaveWorkout(w: Workout) {
     await saveWorkout(activeUser.id, w);
     const updated = await getAllWorkouts(activeUser.id);
     setWorkouts(updated);
+    await syncToCloud(updated);
   }
 
   async function handleDeleteWorkout(id: string) {
     await deleteWorkout(activeUser.id, id);
     const updated = await getAllWorkouts(activeUser.id);
     setWorkouts(updated);
+    await syncToCloud(updated);
   }
 
   async function handleReplaceWorkouts(list: Workout[]) {
     await replaceAllWorkouts(activeUser.id, list);
     const updated = await getAllWorkouts(activeUser.id);
     setWorkouts(updated);
+    await syncToCloud(updated);
   }
 
   async function handleResetSamples() {
     const updated = await resetToSamples(activeUser.id);
     setWorkouts(updated);
+    await syncToCloud(updated);
   }
 
   function handleSaveSettings(next: AppSettings) {
@@ -84,7 +127,26 @@ export default function App() {
             <p className="text-[10px] text-zinc-400">Olá, {activeUser.displayName}</p>
           </div>
         </div>
-        <span className="text-[11px] text-zinc-500 font-medium">{workouts.length} treinos</span>
+        <div className="flex items-center gap-2">
+          <span
+            className={`inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full border ${
+              cloudStatus === 'synced'
+                ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                : 'bg-surface-800 text-zinc-400 border-surface-700'
+            }`}
+          >
+            {cloudStatus === 'synced' ? (
+              <>
+                <Cloud className="w-3 h-3" /> Nuvem
+              </>
+            ) : (
+              <>
+                <CloudOff className="w-3 h-3" /> Local
+              </>
+            )}
+          </span>
+          <span className="text-[11px] text-zinc-500 font-medium">{workouts.length} treinos</span>
+        </div>
       </header>
 
       {/* Main Content */}
