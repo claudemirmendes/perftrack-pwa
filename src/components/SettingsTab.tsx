@@ -7,7 +7,9 @@ import {
   CheckCircle2,
   Smartphone,
   LogOut,
-  User
+  User,
+  RefreshCw,
+  Loader2
 } from 'lucide-react';
 import { AppSettings, Workout } from '../types/workout';
 import { exportWorkoutsToJson, parseWorkoutsFromJson } from '../lib/db';
@@ -20,6 +22,9 @@ interface SettingsTabProps {
   onSaveSettings: (s: AppSettings) => void;
   onReplaceWorkouts: (w: Workout[]) => Promise<void>;
   onResetSamples: () => Promise<void>;
+  onSyncCloud: () => Promise<string>;
+  lastUpdatedAt: string | null;
+  syncing: boolean;
   onLogout: () => void;
 }
 
@@ -30,6 +35,9 @@ export function SettingsTab({
   onSaveSettings,
   onReplaceWorkouts,
   onResetSamples,
+  onSyncCloud,
+  lastUpdatedAt,
+  syncing,
   onLogout
 }: SettingsTabProps) {
   const [form, setForm] = useState<AppSettings>(settings);
@@ -104,6 +112,44 @@ export function SettingsTab({
           className="px-3 py-1.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-semibold inline-flex items-center gap-1.5"
         >
           <LogOut className="w-3.5 h-3.5" /> Sair
+        </button>
+      </section>
+
+      {/* Cloud Sync Card */}
+      <section className="bg-surface-900 border border-surface-700/70 rounded-2xl p-4 space-y-3">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-sm font-semibold text-white">Sincronização na Nuvem</h2>
+            <p className="text-[11px] text-zinc-400">
+              {lastUpdatedAt
+                ? `Última atualização: ${new Date(lastUpdatedAt).toLocaleString('pt-BR')}`
+                : 'Ainda não sincronizado'}
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          disabled={syncing}
+          onClick={async () => {
+            setError(null);
+            try {
+              const msg = await onSyncCloud();
+              setStatus(msg);
+            } catch (err) {
+              setError(err instanceof Error ? err.message : 'Erro ao sincronizar.');
+            }
+          }}
+          className="w-full py-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-semibold flex items-center justify-center gap-2 disabled:opacity-50"
+        >
+          {syncing ? (
+            <>
+              <Loader2 className="w-3.5 h-3.5 animate-spin" /> Verificando versão mais recente...
+            </>
+          ) : (
+            <>
+              <RefreshCw className="w-3.5 h-3.5" /> Sincronizar Dados da Nuvem
+            </>
+          )}
         </button>
       </section>
 

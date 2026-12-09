@@ -1,14 +1,25 @@
-import { useEffect, useState } from 'react';
-import { BarChart3, Upload, History, Settings, Activity, Cloud, CloudOff } from 'lucide-react';
+import { useEffect, useState, useCallback } from 'react';
+import {
+  BarChart3,
+  Upload,
+  History,
+  Settings,
+  Activity,
+  Cloud,
+  CloudOff,
+  RefreshCw
+} from 'lucide-react';
 import { AppSettings, Workout } from './types/workout';
 import {
   deleteWorkout,
   getAllWorkouts,
+  getLocalUpdatedAt,
   loadSettings,
   replaceAllWorkouts,
   resetToSamples,
   saveSettings,
-  saveWorkout
+  saveWorkout,
+  setLocalUpdatedAt
 } from './lib/db';
 import { fetchCloudWorkouts, saveCloudWorkouts } from './lib/api';
 import { FixedUser, getLoggedUser, logoutUser } from './lib/auth';
@@ -26,40 +37,77 @@ export default function App() {
   const [workouts, setWorkouts] = useState<Workout[]>([]);
   const [settings, setSettings] = useState<AppSettings>({ openaiApiKey: '' });
   const [cloudStatus, setCloudStatus] = useState<'synced' | 'local'>('local');
+  const [syncing, setSyncing] = useState(false);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<string | null>(null);
+
+  const reconcileWithCloud = useCallback(async (userId: string): Promise<string> => {
+    setSyncing(true);
+    try {
+      const localList = await getAllWorkouts(userId);
+      const localUpdated = getLocalUpdatedAt(userId);
+      const cloud = await fetchCloudWorkouts(userId);
+
+      if (!cloud.cloudEnabled) {
+        setCloudStatus('local');
+        return 'Banco na nuvem ainda não configurado no Vercel (usando modo local).';
+      }
+
+      setCloudStatus('synced');
+      const cloudTime = cloud.updatedAt ? new Date(cloud.updatedAt).getTime() : 0;
+      const localTime = localUpdated ? new Date(localUpdated).getTime() : 0;
+
+      // Cloud is newer (or local has no timestamp yet and cloud has data)
+      if (cloud.workouts && cloud.workouts.length > 0 && cloudTime > localTime) {
+        await replaceAllWorkouts(userId, cloud.workouts);
+        const ts = cloud.updatedAt || new Date().toISOString();
+        setLocalUpdatedAt(userId, ts);
+        setLastUpdatedAt(ts);
+        const refreshed = await getAllWorkouts(userId);
+        setWorkouts(refreshed);
+        return `Dados atualizados da nuvem (${refreshed.length} treinos mais recentes).`;
+      }
+
+      // Local is newer (or cloud is empty)
+      if (localTime > cloudTime || (!cloud.workouts?.length && localList.length > 0)) {
+        const ts = localUpdated || new Date().toISOString();
+        await saveCloudWorkouts(userId, localList, ts);
+        setLocalUpdatedAt(userId, ts);
+        setLastUpdatedAt(ts);
+        return `Dados locais mais recentes enviados para a nuvem (${localList.length} treinos).`;
+      }
+
+      if (cloud.updatedAt) {
+        setLastUpdatedAt(cloud.updatedAt);
+      }
+      return 'Tudo já está sincronizado com a versão mais recente!';
+    } catch {
+      setCloudStatus('local');
+      throw new Error('Sem conexão com a nuvem no momento (usando dados locais).');
+    } finally {
+      setSyncing(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (!user) return;
     let cancelled = false;
     setSettings(loadSettings(user.id));
+    setLastUpdatedAt(getLocalUpdatedAt(user.id));
 
     (async () => {
       const localList = await getAllWorkouts(user.id);
       if (!cancelled) setWorkouts(localList);
-
       try {
-        const cloud = await fetchCloudWorkouts(user.id);
-        if (cancelled) return;
-        if (cloud.cloudEnabled) {
-          setCloudStatus('synced');
-          if (cloud.workouts && cloud.workouts.length > 0) {
-            await replaceAllWorkouts(user.id, cloud.workouts);
-            const merged = await getAllWorkouts(user.id);
-            if (!cancelled) setWorkouts(merged);
-          } else if (localList.length > 0) {
-            await saveCloudWorkouts(user.id, localList);
-          }
-        } else {
-          setCloudStatus('local');
-        }
+        await reconcileWithCloud(user.id);
       } catch {
-        if (!cancelled) setCloudStatus('local');
+        // offline fallback already handled
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [user]);
+  }, [user, reconcileWithCloud]);
 
   if (!user) {
     return <LoginScreen onLogin={setUser} />;
@@ -67,9 +115,12 @@ export default function App() {
 
   const activeUser = user;
 
-  async function syncToCloud(list: Workout[]) {
+  async function pushLocalChange(list: Workout[]) {
+    const now = new Date().toISOString();
+    setLocalUpdatedAt(activeUser.id, now);
+    setLastUpdatedAt(now);
     try {
-      const res = await saveCloudWorkouts(activeUser.id, list);
+      const res = await saveCloudWorkouts(activeUser.id, list, now);
       setCloudStatus(res.cloudEnabled ? 'synced' : 'local');
     } catch {
       setCloudStatus('local');
@@ -80,27 +131,27 @@ export default function App() {
     await saveWorkout(activeUser.id, w);
     const updated = await getAllWorkouts(activeUser.id);
     setWorkouts(updated);
-    await syncToCloud(updated);
+    await pushLocalChange(updated);
   }
 
   async function handleDeleteWorkout(id: string) {
     await deleteWorkout(activeUser.id, id);
     const updated = await getAllWorkouts(activeUser.id);
     setWorkouts(updated);
-    await syncToCloud(updated);
+    await pushLocalChange(updated);
   }
 
   async function handleReplaceWorkouts(list: Workout[]) {
     await replaceAllWorkouts(activeUser.id, list);
     const updated = await getAllWorkouts(activeUser.id);
     setWorkouts(updated);
-    await syncToCloud(updated);
+    await pushLocalChange(updated);
   }
 
   async function handleResetSamples() {
     const updated = await resetToSamples(activeUser.id);
     setWorkouts(updated);
-    await syncToCloud(updated);
+    await pushLocalChange(updated);
   }
 
   function handleSaveSettings(next: AppSettings) {
@@ -128,24 +179,27 @@ export default function App() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <span
-            className={`inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full border ${
+          <button
+            type="button"
+            disabled={syncing}
+            onClick={() => reconcileWithCloud(activeUser.id).catch(() => {})}
+            title="Sincronizar com a nuvem"
+            className={`inline-flex items-center gap-1 text-[10px] px-2.5 py-1 rounded-full border active:scale-95 transition ${
               cloudStatus === 'synced'
                 ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
                 : 'bg-surface-800 text-zinc-400 border-surface-700'
             }`}
           >
-            {cloudStatus === 'synced' ? (
-              <>
-                <Cloud className="w-3 h-3" /> Nuvem
-              </>
+            {syncing ? (
+              <RefreshCw className="w-3 h-3 animate-spin" />
+            ) : cloudStatus === 'synced' ? (
+              <Cloud className="w-3 h-3" />
             ) : (
-              <>
-                <CloudOff className="w-3 h-3" /> Local
-              </>
+              <CloudOff className="w-3 h-3" />
             )}
-          </span>
-          <span className="text-[11px] text-zinc-500 font-medium">{workouts.length} treinos</span>
+            <span>{syncing ? 'Sinc...' : cloudStatus === 'synced' ? 'Nuvem' : 'Local'}</span>
+          </button>
+          <span className="text-[11px] text-zinc-500 font-medium">{workouts.length}</span>
         </div>
       </header>
 
@@ -168,6 +222,9 @@ export default function App() {
             onSaveSettings={handleSaveSettings}
             onReplaceWorkouts={handleReplaceWorkouts}
             onResetSamples={handleResetSamples}
+            onSyncCloud={() => reconcileWithCloud(activeUser.id)}
+            lastUpdatedAt={lastUpdatedAt}
+            syncing={syncing}
             onLogout={handleLogout}
           />
         )}

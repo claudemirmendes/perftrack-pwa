@@ -46,22 +46,41 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (req.method === 'GET') {
       const { configured, result } = await redisCommand(['GET', key]);
       if (!configured) {
-        return res.status(200).json({ cloudEnabled: false, workouts: null });
+        return res.status(200).json({ cloudEnabled: false, workouts: null, updatedAt: null });
       }
-      const workouts = result ? JSON.parse(String(result)) : [];
-      return res.status(200).json({ cloudEnabled: true, workouts });
+      if (!result) {
+        return res.status(200).json({ cloudEnabled: true, workouts: [], updatedAt: null });
+      }
+
+      const parsed = JSON.parse(String(result));
+      // Backward compatibility if stored as plain array
+      if (Array.isArray(parsed)) {
+        return res.status(200).json({
+          cloudEnabled: true,
+          workouts: parsed,
+          updatedAt: null
+        });
+      }
+
+      return res.status(200).json({
+        cloudEnabled: true,
+        workouts: Array.isArray(parsed.workouts) ? parsed.workouts : [],
+        updatedAt: parsed.updatedAt || null
+      });
     }
 
     if (req.method === 'PUT' || req.method === 'POST') {
       const workouts = req.body?.workouts;
+      const updatedAt = req.body?.updatedAt || new Date().toISOString();
       if (!Array.isArray(workouts)) {
         return res.status(400).json({ error: 'workouts deve ser um array.' });
       }
-      const { configured } = await redisCommand(['SET', key, JSON.stringify(workouts)]);
+      const payload = JSON.stringify({ updatedAt, workouts });
+      const { configured } = await redisCommand(['SET', key, payload]);
       return res.status(200).json({
         cloudEnabled: configured,
         savedCount: workouts.length,
-        syncedAt: new Date().toISOString()
+        updatedAt
       });
     }
 

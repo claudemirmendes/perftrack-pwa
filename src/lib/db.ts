@@ -86,6 +86,14 @@ export async function resetToSamples(userId: string): Promise<Workout[]> {
   return getAllWorkouts(userId);
 }
 
+export function getLocalUpdatedAt(userId: string): string | null {
+  return localStorage.getItem(`perftrack_updated_at_${userId}_v1`);
+}
+
+export function setLocalUpdatedAt(userId: string, iso: string): void {
+  localStorage.setItem(`perftrack_updated_at_${userId}_v1`, iso);
+}
+
 export function loadSettings(userId: string): AppSettings {
   try {
     const raw = localStorage.getItem(`perftrack_settings_${userId}_v1`);
