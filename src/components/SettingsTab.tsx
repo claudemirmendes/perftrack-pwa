@@ -13,10 +13,10 @@ import {
 } from 'lucide-react';
 import { AppSettings, Workout } from '../types/workout';
 import { exportWorkoutsToJson, parseWorkoutsFromJson } from '../lib/db';
-import { FixedUser } from '../lib/auth';
+import { AuthUser } from '../lib/auth';
 
 interface SettingsTabProps {
-  user: FixedUser;
+  user: AuthUser;
   settings: AppSettings;
   workouts: Workout[];
   onSaveSettings: (s: AppSettings) => void;
@@ -102,9 +102,7 @@ export function SettingsTab({
           </div>
           <div>
             <div className="text-sm font-semibold text-white">{user.displayName}</div>
-            <div className="text-[11px] text-zinc-400">
-              @{user.username} • {user.roleLabel}
-            </div>
+            <div className="text-[11px] text-zinc-400">@{user.username}</div>
           </div>
         </div>
         <button

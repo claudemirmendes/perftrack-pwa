@@ -1,48 +1,59 @@
-export interface FixedUser {
+export interface AuthUser {
   id: string;
   username: string;
-  password: string;
   displayName: string;
-  roleLabel: string;
 }
 
-export const FIXED_USERS: FixedUser[] = [
-  {
-    id: 'user-claudemir',
-    username: 'claudemir',
-    password: '1234',
-    displayName: 'Claudemir',
-    roleLabel: 'Atleta Principal'
-  },
-  {
-    id: 'user-convidado',
-    username: 'atleta2',
-    password: '1234',
-    displayName: 'Atleta 2',
-    roleLabel: 'Segundo Perfil'
-  }
-];
+const SESSION_KEY = 'perftrack_session_user_v2';
 
-const SESSION_KEY = 'perftrack_session_user_id_v1';
-
-export function getLoggedUser(): FixedUser | null {
-  const id = localStorage.getItem(SESSION_KEY);
-  if (!id) return null;
-  return FIXED_USERS.find((u) => u.id === id) || null;
-}
-
-export function loginWithCredentials(username: string, password: string): FixedUser | null {
-  const normalized = username.trim().toLowerCase();
-  const found = FIXED_USERS.find(
-    (u) => u.username.toLowerCase() === normalized && u.password === password
-  );
-  if (found) {
-    localStorage.setItem(SESSION_KEY, found.id);
-    return found;
+export function getLoggedUser(): AuthUser | null {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as AuthUser;
+    if (parsed && parsed.id && parsed.username) return parsed;
+  } catch {
+    // ignore
   }
   return null;
 }
 
+export function saveLoggedUser(user: AuthUser): void {
+  localStorage.setItem(SESSION_KEY, JSON.stringify(user));
+}
+
 export function logoutUser(): void {
   localStorage.removeItem(SESSION_KEY);
+}
+
+export async function loginRequest(username: string, password: string): Promise<AuthUser> {
+  const res = await fetch('/api/auth', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'login', username, password })
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || 'Erro ao fazer login.');
+  }
+  saveLoggedUser(data.user);
+  return data.user as AuthUser;
+}
+
+export async function registerRequest(
+  username: string,
+  password: string,
+  displayName: string
+): Promise<AuthUser> {
+  const res = await fetch('/api/auth', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'register', username, password, displayName })
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || 'Erro ao criar conta.');
+  }
+  saveLoggedUser(data.user);
+  return data.user as AuthUser;
 }

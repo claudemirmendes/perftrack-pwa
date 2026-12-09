@@ -22,7 +22,7 @@ import {
   setLocalUpdatedAt
 } from './lib/db';
 import { fetchCloudWorkouts, saveCloudWorkouts } from './lib/api';
-import { FixedUser, getLoggedUser, logoutUser } from './lib/auth';
+import { AuthUser, getLoggedUser, logoutUser } from './lib/auth';
 import { LoginScreen } from './components/LoginScreen';
 import { DashboardTab } from './components/DashboardTab';
 import { ImportTab } from './components/ImportTab';
@@ -32,7 +32,7 @@ import { SettingsTab } from './components/SettingsTab';
 type TabKey = 'dashboard' | 'import' | 'history' | 'settings';
 
 export default function App() {
-  const [user, setUser] = useState<FixedUser | null>(() => getLoggedUser());
+  const [user, setUser] = useState<AuthUser | null>(() => getLoggedUser());
   const [tab, setTab] = useState<TabKey>('dashboard');
   const [workouts, setWorkouts] = useState<Workout[]>([]);
   const [settings, setSettings] = useState<AppSettings>({ openaiApiKey: '' });
