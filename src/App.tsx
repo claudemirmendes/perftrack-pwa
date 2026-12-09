@@ -10,6 +10,8 @@ import {
   saveSettings,
   saveWorkout
 } from './lib/db';
+import { FixedUser, getLoggedUser, logoutUser } from './lib/auth';
+import { LoginScreen } from './components/LoginScreen';
 import { DashboardTab } from './components/DashboardTab';
 import { ImportTab } from './components/ImportTab';
 import { HistoryTab } from './components/HistoryTab';
@@ -18,40 +20,55 @@ import { SettingsTab } from './components/SettingsTab';
 type TabKey = 'dashboard' | 'import' | 'history' | 'settings';
 
 export default function App() {
+  const [user, setUser] = useState<FixedUser | null>(() => getLoggedUser());
   const [tab, setTab] = useState<TabKey>('dashboard');
   const [workouts, setWorkouts] = useState<Workout[]>([]);
-  const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
+  const [settings, setSettings] = useState<AppSettings>({ openaiApiKey: '' });
 
   useEffect(() => {
-    getAllWorkouts().then(setWorkouts);
-  }, []);
+    if (!user) return;
+    setSettings(loadSettings(user.id));
+    getAllWorkouts(user.id).then(setWorkouts);
+  }, [user]);
+
+  if (!user) {
+    return <LoginScreen onLogin={setUser} />;
+  }
+
+  const activeUser = user;
 
   async function handleSaveWorkout(w: Workout) {
-    await saveWorkout(w);
-    const updated = await getAllWorkouts();
+    await saveWorkout(activeUser.id, w);
+    const updated = await getAllWorkouts(activeUser.id);
     setWorkouts(updated);
   }
 
   async function handleDeleteWorkout(id: string) {
-    await deleteWorkout(id);
-    const updated = await getAllWorkouts();
+    await deleteWorkout(activeUser.id, id);
+    const updated = await getAllWorkouts(activeUser.id);
     setWorkouts(updated);
   }
 
   async function handleReplaceWorkouts(list: Workout[]) {
-    await replaceAllWorkouts(list);
-    const updated = await getAllWorkouts();
+    await replaceAllWorkouts(activeUser.id, list);
+    const updated = await getAllWorkouts(activeUser.id);
     setWorkouts(updated);
   }
 
   async function handleResetSamples() {
-    const updated = await resetToSamples();
+    const updated = await resetToSamples(activeUser.id);
     setWorkouts(updated);
   }
 
   function handleSaveSettings(next: AppSettings) {
-    saveSettings(next);
+    saveSettings(activeUser.id, next);
     setSettings(next);
+  }
+
+  function handleLogout() {
+    logoutUser();
+    setUser(null);
+    setTab('dashboard');
   }
 
   return (
@@ -64,7 +81,7 @@ export default function App() {
           </div>
           <div>
             <h1 className="text-base font-bold leading-tight text-white">PerfTrack</h1>
-            <p className="text-[10px] text-zinc-400">Evolução & Insights de Treino</p>
+            <p className="text-[10px] text-zinc-400">Olá, {activeUser.displayName}</p>
           </div>
         </div>
         <span className="text-[11px] text-zinc-500 font-medium">{workouts.length} treinos</span>
@@ -83,11 +100,13 @@ export default function App() {
         )}
         {tab === 'settings' && (
           <SettingsTab
+            user={activeUser}
             settings={settings}
             workouts={workouts}
             onSaveSettings={handleSaveSettings}
             onReplaceWorkouts={handleReplaceWorkouts}
             onResetSamples={handleResetSamples}
+            onLogout={handleLogout}
           />
         )}
       </main>
@@ -96,7 +115,7 @@ export default function App() {
       <nav className="safe-bottom fixed bottom-0 left-0 right-0 z-30 bg-[#121216]/95 backdrop-blur-xl border-t border-surface-800">
         <div className="max-w-md mx-auto grid grid-cols-4 pt-2 pb-1">
           {[
-            { key: 'dashboard' as TabKey, label: 'Evolução', icon: BarChart3 },
+            { key: 'dashboard' as TabKey, label: 'Dashboard', icon: BarChart3 },
             { key: 'import' as TabKey, label: 'Importar', icon: Upload },
             { key: 'history' as TabKey, label: 'Histórico', icon: History },
             { key: 'settings' as TabKey, label: 'Ajustes', icon: Settings }

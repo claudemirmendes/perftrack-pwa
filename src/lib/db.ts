@@ -1,15 +1,13 @@
 import { AppSettings, Workout } from '../types/workout';
 import { SAMPLE_WORKOUTS } from '../data/sampleWorkouts';
 
-const DB_NAME = 'perftrack_db';
 const DB_VERSION = 1;
 const STORE_NAME = 'workouts';
-const SETTINGS_KEY = 'perftrack_settings_v1';
-const SEEDED_KEY = 'perftrack_seeded_v1';
 
-function openDB(): Promise<IDBDatabase> {
+function openDB(userId: string): Promise<IDBDatabase> {
+  const dbName = `perftrack_db_${userId}`;
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    const request = indexedDB.open(dbName, DB_VERSION);
     request.onerror = () => reject(request.error);
     request.onsuccess = () => resolve(request.result);
     request.onupgradeneeded = () => {
@@ -23,8 +21,9 @@ function openDB(): Promise<IDBDatabase> {
   });
 }
 
-export async function getAllWorkouts(): Promise<Workout[]> {
-  const db = await openDB();
+export async function getAllWorkouts(userId: string): Promise<Workout[]> {
+  const db = await openDB(userId);
+  const seededKey = `perftrack_seeded_${userId}_v1`;
   const workouts = await new Promise<Workout[]>((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, 'readonly');
     const store = tx.objectStore(STORE_NAME);
@@ -33,19 +32,19 @@ export async function getAllWorkouts(): Promise<Workout[]> {
     req.onerror = () => reject(req.error);
   });
 
-  if (workouts.length === 0 && !localStorage.getItem(SEEDED_KEY)) {
+  if (workouts.length === 0 && !localStorage.getItem(seededKey)) {
     for (const w of SAMPLE_WORKOUTS) {
-      await saveWorkout(w);
+      await saveWorkout(userId, w);
     }
-    localStorage.setItem(SEEDED_KEY, 'true');
+    localStorage.setItem(seededKey, 'true');
     return [...SAMPLE_WORKOUTS].sort((a, b) => b.date.localeCompare(a.date));
   }
 
   return workouts.sort((a, b) => b.date.localeCompare(a.date));
 }
 
-export async function saveWorkout(workout: Workout): Promise<void> {
-  const db = await openDB();
+export async function saveWorkout(userId: string, workout: Workout): Promise<void> {
+  const db = await openDB(userId);
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, 'readwrite');
     const store = tx.objectStore(STORE_NAME);
@@ -53,11 +52,11 @@ export async function saveWorkout(workout: Workout): Promise<void> {
     req.onsuccess = () => resolve();
     req.onerror = () => reject(req.error);
   });
-  localStorage.setItem(SEEDED_KEY, 'true');
+  localStorage.setItem(`perftrack_seeded_${userId}_v1`, 'true');
 }
 
-export async function deleteWorkout(id: string): Promise<void> {
-  const db = await openDB();
+export async function deleteWorkout(userId: string, id: string): Promise<void> {
+  const db = await openDB(userId);
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, 'readwrite');
     const store = tx.objectStore(STORE_NAME);
@@ -67,8 +66,8 @@ export async function deleteWorkout(id: string): Promise<void> {
   });
 }
 
-export async function replaceAllWorkouts(workouts: Workout[]): Promise<void> {
-  const db = await openDB();
+export async function replaceAllWorkouts(userId: string, workouts: Workout[]): Promise<void> {
+  const db = await openDB(userId);
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, 'readwrite');
     const store = tx.objectStore(STORE_NAME);
@@ -79,38 +78,29 @@ export async function replaceAllWorkouts(workouts: Workout[]): Promise<void> {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
-  localStorage.setItem(SEEDED_KEY, 'true');
+  localStorage.setItem(`perftrack_seeded_${userId}_v1`, 'true');
 }
 
-export async function resetToSamples(): Promise<Workout[]> {
-  await replaceAllWorkouts(SAMPLE_WORKOUTS);
-  return getAllWorkouts();
+export async function resetToSamples(userId: string): Promise<Workout[]> {
+  await replaceAllWorkouts(userId, SAMPLE_WORKOUTS);
+  return getAllWorkouts(userId);
 }
 
-export function loadSettings(): AppSettings {
+export function loadSettings(userId: string): AppSettings {
   try {
-    const raw = localStorage.getItem(SETTINGS_KEY);
+    const raw = localStorage.getItem(`perftrack_settings_${userId}_v1`);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<AppSettings>;
-      return {
-        openaiApiKey: parsed.openaiApiKey || '',
-        googleClientId: parsed.googleClientId || import.meta.env.VITE_GOOGLE_CLIENT_ID || '',
-        googleDocId: parsed.googleDocId || '',
-        lastGoogleSyncAt: parsed.lastGoogleSyncAt
-      };
+      return { openaiApiKey: parsed.openaiApiKey || '' };
     }
   } catch {
-    // ignore parse errors
+    // ignore
   }
-  return {
-    openaiApiKey: '',
-    googleClientId: import.meta.env.VITE_GOOGLE_CLIENT_ID || '',
-    googleDocId: ''
-  };
+  return { openaiApiKey: '' };
 }
 
-export function saveSettings(settings: AppSettings): void {
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+export function saveSettings(userId: string, settings: AppSettings): void {
+  localStorage.setItem(`perftrack_settings_${userId}_v1`, JSON.stringify(settings));
 }
 
 export function exportWorkoutsToJson(workouts: Workout[]): string {

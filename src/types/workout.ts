@@ -45,9 +45,6 @@ export interface Workout {
 
 export interface AppSettings {
   openaiApiKey: string;
-  googleClientId: string;
-  googleDocId: string;
-  lastGoogleSyncAt?: string;
 }
 
 export interface EvolutionMetric {

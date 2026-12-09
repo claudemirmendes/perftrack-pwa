@@ -1,0 +1,91 @@
+import { useState } from 'react';
+import { Activity, Lock, User, ArrowRight } from 'lucide-react';
+import { FixedUser, loginWithCredentials } from '../lib/auth';
+
+interface LoginScreenProps {
+  onLogin: (user: FixedUser) => void;
+}
+
+export function LoginScreen({ onLogin }: LoginScreenProps) {
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const user = loginWithCredentials(username, password);
+    if (!user) {
+      setError('Usuário ou senha inválidos.');
+      return;
+    }
+    setError(null);
+    onLogin(user);
+  }
+
+  return (
+    <div className="min-h-screen bg-[#09090b] text-zinc-100 flex flex-col items-center justify-center px-6">
+      <div className="w-full max-w-sm space-y-6">
+        <div className="text-center space-y-2">
+          <div className="w-14 h-14 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center mx-auto">
+            <Activity className="w-7 h-7 text-emerald-400" />
+          </div>
+          <h1 className="text-2xl font-bold text-white">PerfTrack</h1>
+          <p className="text-xs text-zinc-400">
+            Acesse sua conta para ver seu histórico de performance e evolução
+          </p>
+        </div>
+
+        <form
+          onSubmit={handleSubmit}
+          className="bg-surface-900 border border-surface-700/80 rounded-3xl p-5 space-y-4"
+        >
+          {error && (
+            <div className="text-xs text-rose-300 bg-rose-950/40 border border-rose-500/30 rounded-xl p-2.5 text-center">
+              {error}
+            </div>
+          )}
+
+          <label className="block">
+            <span className="text-[11px] text-zinc-400 font-medium">Usuário</span>
+            <div className="mt-1 relative">
+              <User className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                autoCapitalize="none"
+                autoCorrect="off"
+                placeholder="claudemir ou atleta2"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                className="w-full bg-surface-800 border border-surface-700 rounded-xl pl-9 pr-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500"
+                required
+              />
+            </div>
+          </label>
+
+          <label className="block">
+            <span className="text-[11px] text-zinc-400 font-medium">Senha</span>
+            <div className="mt-1 relative">
+              <Lock className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="password"
+                placeholder="••••"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full bg-surface-800 border border-surface-700 rounded-xl pl-9 pr-3 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500"
+                required
+              />
+            </div>
+          </label>
+
+          <button
+            type="submit"
+            className="w-full py-3 rounded-xl bg-emerald-500 text-zinc-950 font-semibold text-sm flex items-center justify-center gap-2 active:scale-[0.99] transition"
+          >
+            <span>Entrar</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
